@@ -1,8 +1,8 @@
 import { ExternalLink, ShoppingCart } from 'lucide-react';
 import { useState } from 'react';
-import type { BuyItem, Priority } from '../api/types';
+import type { BuyItem, Horizon, Priority } from '../api/types';
 import { AddRow, SyncMark } from '../components/bits';
-import { Card, Empty, Field, Modal, PageHeader, Select } from '../components/ui';
+import { Card, Empty, Field, Modal, PageHeader, Segmented, Select } from '../components/ui';
 import { fmtDate, fmtMoney, spendCategories } from '../lib/format';
 import { createBuyItem, deleteBuyItem, updateBuyItem } from '../store/actions';
 import { useStore, useToday } from '../store/useStore';
@@ -10,9 +10,9 @@ import { useStore, useToday } from '../store/useStore';
 const RANK: Record<string, number> = { High: 0, Medium: 1, Low: 2 };
 
 function ItemModal({ item, onClose }: { item: BuyItem; onClose: () => void }) {
-  const [f, setF] = useState({ name: item.name, price: item.price === '' ? '' : String(item.price), priority: item.priority, link: item.link, notes: item.notes });
+  const [f, setF] = useState({ name: item.name, horizon: (item.horizon || 'Short') as Horizon, price: item.price === '' ? '' : String(item.price), priority: item.priority, link: item.link, notes: item.notes });
   const save = () => {
-    updateBuyItem(item.id, { name: f.name.trim(), price: f.price === '' ? '' : +f.price, priority: f.priority, link: f.link.trim(), notes: f.notes });
+    updateBuyItem(item.id, { name: f.name.trim(), horizon: f.horizon, price: f.price === '' ? '' : +f.price, priority: f.priority, link: f.link.trim(), notes: f.notes });
     onClose();
   };
   return (
@@ -23,6 +23,7 @@ function ItemModal({ item, onClose }: { item: BuyItem; onClose: () => void }) {
     </>}>
       <div className="space-y-3">
         <Field label="Item"><input className="field" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+        <Field label="When"><Segmented value={f.horizon} onChange={(v) => setF({ ...f, horizon: v })} ariaLabel="Term" options={[{ value: 'Short', label: 'Short-term' }, { value: 'Long', label: 'Long-term' }]} /></Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Price (₹)"><input type="number" min={0} inputMode="decimal" className="field" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></Field>
           <Field label="Priority"><Select<Priority> value={f.priority} onChange={(v) => setF({ ...f, priority: v })} options={['High', 'Medium', 'Low']} /></Field>
@@ -71,7 +72,8 @@ export default function BuyListPage() {
   const [price, setPrice] = useState('');
   const [editing, setEditing] = useState<BuyItem | null>(null);
   const [buying, setBuying] = useState<BuyItem | null>(null);
-  const live = items.filter((i) => !i.deletedAt);
+  const [tab, setTab] = useState<Horizon>('Short');
+  const live = items.filter((i) => !i.deletedAt && (i.horizon || 'Short') === tab);
   const toBuy = live.filter((i) => i.status === 'To buy').sort((a, b) => RANK[a.priority] - RANK[b.priority] || (a.createdAt < b.createdAt ? -1 : 1));
   const bought = live.filter((i) => i.status === 'Bought').sort((a, b) => (a.boughtAt < b.boughtAt ? 1 : -1)).slice(0, 15);
   const total = toBuy.reduce((n, i) => n + (+i.price || 0), 0);
@@ -79,12 +81,13 @@ export default function BuyListPage() {
   return (
     <div className="space-y-4">
       <PageHeader title="Buy List" subtitle={toBuy.length ? `${toBuy.length} to buy${total ? ` · about ${fmtMoney(total)}` : ''}` : undefined} />
+      <Segmented value={tab} onChange={setTab} ariaLabel="Term" options={[{ value: 'Short', label: 'Short-term' }, { value: 'Long', label: 'Long-term' }]} />
       <div className="card p-3">
-        <AddRow value={name} onChange={setName} placeholder="Something to buy" onSubmit={() => { createBuyItem(name.trim(), price === '' ? '' : +price); setName(''); setPrice(''); }}>
+        <AddRow value={name} onChange={setName} placeholder={tab === 'Short' ? 'Something to buy soon' : 'Something to save up for'} onSubmit={() => { createBuyItem(name.trim(), price === '' ? '' : +price, 'Medium', tab); setName(''); setPrice(''); }}>
           <input type="number" min={0} inputMode="decimal" className="field !w-24" placeholder="₹" aria-label="Price" value={price} onChange={(e) => setPrice(e.target.value)} />
         </AddRow>
       </div>
-      {toBuy.length === 0 && <Card><Empty icon={<ShoppingCart size={26} />} title="Nothing to buy" /></Card>}
+      {toBuy.length === 0 && <Card><Empty icon={<ShoppingCart size={26} />} title={tab === 'Short' ? 'Nothing to buy soon' : 'No long-term buys yet'} /></Card>}
       {toBuy.length > 0 && (
         <div className="card p-2">
           {toBuy.map((i) => (

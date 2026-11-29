@@ -7,7 +7,7 @@ var Actions = {};
 // ---------- Shared ----------
 var TABLE_KEYS = {
   routinePlans: 'Routine_Plans', routineItems: 'Routine_Items', routineLogs: 'Routine_Logs', todos: 'Todos', goals: 'Goals', buyList: 'Buy_List',
-  categories: 'Categories', accounts: 'Accounts', spends: 'Spends', projects: 'Projects', projectTasks: 'Project_Tasks', ideas: 'Ideas', weightLog: 'Weight_Log', foodLog: 'Food_Log'
+  categories: 'Categories', accounts: 'Accounts', spends: 'Spends', projects: 'Projects', projectTasks: 'Project_Tasks', ideas: 'Ideas', weightLog: 'Weight_Log', foodLog: 'Food_Log', foodDays: 'Food_Days', affirmations: 'Affirmations'
 };
 
 function loadData() {
@@ -171,7 +171,7 @@ Actions.updateGoal = function (p) { numberIn((p.changes || {}).progress, 'progre
 Actions.deleteGoal = function (p) { return softDelete('Goals', p, 'goal_deleted'); };
 
 // ---------- Buy list ----------
-Actions.createBuyItem = function (p) { numberIn(p.price, 'price', 0, 1e9); return createRow('Buy_List', { name: '', price: '', priority: 'Medium', link: '', status: 'To buy', boughtAt: '', spendId: '', notes: '' }, p, 'name', 'buy_item_created'); };
+Actions.createBuyItem = function (p) { numberIn(p.price, 'price', 0, 1e9); return createRow('Buy_List', { name: '', horizon: 'Short', price: '', priority: 'Medium', link: '', status: 'To buy', boughtAt: '', spendId: '', notes: '' }, p, 'name', 'buy_item_created'); };
 Actions.updateBuyItem = function (p) { numberIn((p.changes || {}).price, 'price', 0, 1e9); return updateRow('Buy_List', p, 'buy_item_updated'); };
 Actions.deleteBuyItem = function (p) { return softDelete('Buy_List', p, 'buy_item_deleted'); };
 /** Marks an item bought and, if asked, records what it cost as a spend. */
@@ -197,8 +197,11 @@ function requireAmount(value) {
 }
 Actions.createSpend = function (p) {
   var id = acceptId('Spends', p), now = nowIso();
-  var row = Object.assign({ id: id, date: logicOpts().today, type: 'Expense', amount: '', merchant: '', categoryId: '', method: '', accountId: '', status: 'Confirmed', source: 'Manual', smsId: '', rawText: '', notes: '', createdAt: now, updatedAt: now, deletedAt: '' }, cleanInput('Spends', p));
+  var row = Object.assign({ id: id, date: logicOpts().today, type: 'Expense', amount: '', merchant: '', categoryId: '', method: '', accountId: '', status: 'Confirmed', source: 'Manual', smsId: '', rawText: '', notes: '', refundFrom: '', refundStatus: '', refundedAt: '', createdAt: now, updatedAt: now, deletedAt: '' }, cleanInput('Spends', p));
   if (p.source && ENUMS.spendSource.indexOf(p.source) >= 0) row.source = p.source;
+  row.refundFrom = row.refundFrom.trim().slice(0, 80);
+  row.refundStatus = row.refundFrom ? (row.refundStatus || 'Pending') : '';
+  if (row.refundStatus === 'Received') row.refundedAt = now;
   row.amount = requireAmount(row.amount);
   Db.insert('Spends', row);
   Db.log({ entityId: id, entityType: 'spend', action: row.type === 'Income' ? 'income_added' : 'spend_added', newValue: row.amount, notes: row.merchant });
@@ -208,10 +211,31 @@ Actions.createSpend = function (p) {
 Actions.updateSpend = function (p) {
   if (p.changes && p.changes.amount !== undefined) requireAmount(p.changes.amount);
   return updateRow('Spends', p, 'spend_updated', function (current, changes) {
-    return 'categoryId' in changes && current.status === 'Review' && !('status' in changes) ? { status: 'Confirmed' } : {};
+    var extra = 'categoryId' in changes && current.status === 'Review' && !('status' in changes) ? { status: 'Confirmed' } : {};
+    // A refundable expense is owed until marked received; clearing who owes it clears the status too.
+    if ('refundFrom' in changes) {
+      changes.refundFrom = String(changes.refundFrom).trim().slice(0, 80);
+      if (!changes.refundFrom) { extra.refundStatus = ''; extra.refundedAt = ''; }
+      else if (!current.refundStatus && !('refundStatus' in changes)) extra.refundStatus = 'Pending';
+    }
+    if (changes.refundStatus === 'Received' && current.refundStatus !== 'Received') extra.refundedAt = nowIso();
+    if (changes.refundStatus === 'Pending') extra.refundedAt = '';
+    return extra;
   });
 };
 Actions.deleteSpend = function (p) { return softDelete('Spends', p, 'spend_deleted'); };
+Actions.markRefundsReceived = function (p) {
+  if (!Array.isArray(p.ids)) throw new AppError('VALIDATION', 'ids must be a list');
+  var now = nowIso(), done = [];
+  p.ids.forEach(function (id) {
+    var s = Db.get('Spends', id);
+    if (s && s.refundFrom && s.refundStatus !== 'Received') {
+      done.push(Db.update('Spends', id, { refundStatus: 'Received', refundedAt: now, updatedAt: now }));
+      Db.log({ entityId: id, entityType: 'spend', action: 'refund_received', newValue: s.amount, notes: s.refundFrom });
+    }
+  });
+  return { spends: done };
+};
 Actions.confirmSpends = function (p) {
   if (!Array.isArray(p.ids)) throw new AppError('VALIDATION', 'ids must be a list');
   var now = nowIso(), done = [];
@@ -261,7 +285,7 @@ function ingestTrackerRows(rows) {
 }
 
 // ---------- Projects and ideas ----------
-Actions.createProject = function (p) { return createRow('Projects', { name: '', description: '', goalDate: '', status: 'Active', completedAt: '' }, p, 'name', 'project_created'); };
+Actions.createProject = function (p) { return createRow('Projects', { name: '', description: '', goalDate: '', status: 'New', completedAt: '' }, p, 'name', 'project_created'); };
 Actions.updateProject = function (p) {
   return updateRow('Projects', p, 'project_updated', function (current, changes) {
     if (changes.status === 'Done' && current.status !== 'Done') return { completedAt: nowIso() };
@@ -273,10 +297,21 @@ Actions.deleteProject = function (p) { return softDelete('Projects', p, 'project
 Actions.createProjectTask = function (p) {
   var projectId = requireId(p, 'projectId');
   if (!Db.exists('Projects', projectId)) throw new AppError('VALIDATION', 'Project not found', { field: 'projectId' });
-  return createRow('Project_Tasks', { projectId: projectId, title: '', dueDate: '', done: false, doneAt: '', sortOrder: Db.live('Project_Tasks').filter(function (t) { return t.projectId === projectId; }).length }, p, 'title', 'project_task_created');
+  return createRow('Project_Tasks', { projectId: projectId, title: '', dueDate: '', stage: 'To do', done: false, doneAt: '', sortOrder: Db.live('Project_Tasks').filter(function (t) { return t.projectId === projectId; }).length }, p, 'title', 'project_task_created');
 };
 Actions.updateProjectTask = function (p) { return updateRow('Project_Tasks', p, 'project_task_updated'); };
-Actions.setProjectTaskDone = function (p) { return setDone('Project_Tasks', p, 'project_task'); };
+/** Moves a task across the board. Done is kept in step with the Done column. */
+Actions.setProjectTaskStage = function (p) {
+  var id = requireId(p);
+  var task = Db.get('Project_Tasks', id);
+  if (!task) throw new AppError('NOT_FOUND', 'Task not found: ' + id);
+  if (ENUMS.taskStage.indexOf(p.stage) < 0) throw new AppError('VALIDATION', 'stage must be one of: ' + ENUMS.taskStage.join(', '), { field: 'stage' });
+  if (task.stage === p.stage) return task;
+  var now = nowIso(), done = p.stage === 'Done';
+  Db.log({ entityId: id, entityType: 'projectTask', action: 'project_task_moved', previousValue: task.stage || (task.done ? 'Done' : 'To do'), newValue: p.stage, notes: task.title });
+  return Db.update('Project_Tasks', id, { stage: p.stage, done: done, doneAt: done ? (task.doneAt || now) : '', updatedAt: now });
+};
+Actions.setProjectTaskDone = function (p) { return Actions.setProjectTaskStage({ id: p.id, stage: p.done === false ? 'To do' : 'Done' }); };
 Actions.deleteProjectTask = function (p) { return softDelete('Project_Tasks', p, 'project_task_deleted'); };
 
 Actions.createIdea = function (p) { return createRow('Ideas', { title: '', notes: '', tags: '', status: 'Idea', projectId: '' }, p, 'title', 'idea_created'); };
@@ -300,6 +335,33 @@ Actions.deleteWeight = function (p) { return softDelete('Weight_Log', p, 'weight
 Actions.createFood = function (p) { numberIn(p.calories, 'calories', 0, 10000); numberIn(p.protein, 'protein', 0, 1000); return createRow('Food_Log', { date: logicOpts().today, meal: 'Snack', item: '', calories: '', protein: '' }, p, 'item', 'food_logged'); };
 Actions.updateFood = function (p) { return updateRow('Food_Log', p, 'food_updated'); };
 Actions.deleteFood = function (p) { return softDelete('Food_Log', p, 'food_deleted'); };
+/** One row per day, created on first save. Its ID comes from the date, so the phone and laptop write the same row. */
+Actions.saveFoodDay = function (p) {
+  var date = p.date;
+  if (!date || !isValidDate(date)) throw new AppError('VALIDATION', 'date must be YYYY-MM-DD', { field: 'date' });
+  numberIn(p.calories, 'calories', 0, 20000);
+  numberIn(p.protein, 'protein', 0, 2000);
+  var id = 'fday_' + date.replace(/-/g, ''), clean = cleanInput('Food_Days', p);
+  var existing = Db.get('Food_Days', id), now = nowIso();
+  if (existing) {
+    var changes = {};
+    Object.keys(clean).forEach(function (k) { if (JSON.stringify(existing[k]) !== JSON.stringify(clean[k])) changes[k] = clean[k]; });
+    if (existing.deletedAt) changes.deletedAt = '';
+    if (!Object.keys(changes).length) return existing;
+    changes.updatedAt = now;
+    Db.log({ entityId: id, entityType: 'foodDay', action: 'food_day_updated', newValue: date });
+    return Db.update('Food_Days', id, changes);
+  }
+  var row = Object.assign({ id: id, date: date, notes: '', calories: '', protein: '', createdAt: now, updatedAt: now, deletedAt: '' }, clean);
+  Db.insert('Food_Days', row);
+  Db.log({ entityId: id, entityType: 'foodDay', action: 'food_day_created', newValue: date });
+  return row;
+};
+
+// ---------- Affirmations ----------
+Actions.createAffirmation = function (p) { return createRow('Affirmations', { text: '', favorite: false }, p, 'text', 'affirmation_created'); };
+Actions.updateAffirmation = function (p) { if (p.changes && p.changes.text !== undefined) requireText(p.changes.text, 'text'); return updateRow('Affirmations', p, 'affirmation_updated'); };
+Actions.deleteAffirmation = function (p) { return softDelete('Affirmations', p, 'affirmation_deleted'); };
 
 // ---------- Categories and settings ----------
 Actions.createCategory = function (p) {

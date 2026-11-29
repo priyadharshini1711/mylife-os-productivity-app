@@ -1,20 +1,21 @@
-import { Check, ChevronLeft, ChevronRight, CreditCard, Settings2, Wallet } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, CreditCard, HandCoins, RotateCcw, Settings2, Wallet } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { EntryType, PayMethod, Spend } from '../api/types';
 import { SyncMark } from '../components/bits';
 import { BarList, ChartCard, ColumnChart } from '../components/charts';
-import { accountsFor, AccountsEditor, EntryForm, METHODS } from '../components/MoneyEntry';
+import { accountsFor, AccountsEditor, EntryForm, METHODS, RefundWho, useRefundPeople } from '../components/MoneyEntry';
 import { Card, Empty, Field, Modal, PageHeader, Progress, Segmented, Select } from '../components/ui';
 import { fmtDate, fmtDateLong, fmtMoney, fmtMonth, spendCategories } from '../lib/format';
 import { Logic } from '../lib/logic';
-import { confirmSpend, deleteSpend, saveSettings, updateSpend } from '../store/actions';
+import { confirmSpend, deleteSpend, markRefundReceived, saveSettings, updateSpend } from '../store/actions';
 import { useStore, useToday } from '../store/useStore';
 
 const SERIES = { key: 'Spent', label: 'Spent', color: 'var(--s1)' };
 
 function EntryModal({ spend, onClose }: { spend: Spend; onClose: () => void }) {
   const tables = useStore((s) => s.tables);
-  const [f, setF] = useState({ type: (spend.type || 'Expense') as EntryType, amount: String(spend.amount), merchant: spend.merchant, date: spend.date, categoryId: spend.categoryId, method: spend.method as PayMethod | '', accountId: spend.accountId, notes: spend.notes });
+  const [f, setF] = useState({ type: (spend.type || 'Expense') as EntryType, amount: String(spend.amount), merchant: spend.merchant, date: spend.date, categoryId: spend.categoryId, method: spend.method as PayMethod | '', accountId: spend.accountId, notes: spend.notes, refundFrom: spend.refundFrom || '', refundStatus: spend.refundStatus || '' });
+  const people = useRefundPeople();
   const set = (p: Partial<typeof f>) => setF((c) => ({ ...c, ...p }));
   const save = () => {
     const values = { ...f, amount: +f.amount, merchant: f.merchant.trim() };
@@ -38,6 +39,14 @@ function EntryModal({ spend, onClose }: { spend: Spend; onClose: () => void }) {
         <Field label="Paid by"><Select value={f.method} onChange={(v) => set({ method: v as PayMethod })} options={[{ value: '', label: 'Not set' }, ...METHODS.map((m) => ({ value: m, label: m }))]} /></Field>
         <Field label="Account"><Select value={f.accountId} onChange={(v) => set({ accountId: v })} options={[{ value: '', label: 'Not set' }, ...accountsFor(tables, f.method).map((a) => ({ value: a.id, label: a.name }))]} /></Field>
         <div className="col-span-2"><Field label="Notes"><input className="field" value={f.notes} onChange={(e) => set({ notes: e.target.value })} /></Field></div>
+        {f.type === 'Expense' && (
+          <div className="col-span-2 rounded-lg bg-sunken p-3 space-y-2">
+            <span className="label !mb-0">Who pays you back?</span>
+            <RefundWho value={f.refundFrom} onChange={(v) => set({ refundFrom: v, refundStatus: v.trim() ? (f.refundStatus || 'Pending') : '' })} people={people} />
+            {f.refundFrom.trim() && <Segmented value={(f.refundStatus || 'Pending') as 'Pending' | 'Received'} onChange={(v) => set({ refundStatus: v })} ariaLabel="Refund status" options={[{ value: 'Pending', label: 'Still owed' }, { value: 'Received', label: 'Received' }]} />}
+            {f.refundFrom && <button type="button" className="text-xs text-muted underline" onClick={() => set({ refundFrom: '', refundStatus: '' })}>Not refundable</button>}
+          </div>
+        )}
       </div>
       {spend.rawText && <p className="text-xs text-faint mt-3 break-words">Bank message: {spend.rawText}</p>}
     </Modal>
@@ -50,7 +59,8 @@ function EntryRow({ s, showDate, onOpen }: { s: Spend; showDate?: boolean; onOpe
   const cat = tables.categories.find((c) => c.id === s.categoryId);
   const acc = tables.accounts.find((a) => a.id === s.accountId);
   const income = s.type === 'Income';
-  const bits = [showDate ? fmtDate(s.date, today) : '', cat ? cat.name : 'No category', [s.method, acc && acc.name !== s.method ? acc.name : ''].filter(Boolean).join(' · '), s.status === 'Review' ? 'to review' : ''].filter(Boolean);
+  const refund = s.refundFrom ? (s.refundStatus === 'Received' ? `${s.refundFrom} paid back` : `${s.refundFrom} owes`) : '';
+  const bits = [showDate ? fmtDate(s.date, today) : '', refund, cat ? cat.name : 'No category', [s.method, acc && acc.name !== s.method ? acc.name : ''].filter(Boolean).join(' · '), s.status === 'Review' ? 'to review' : ''].filter(Boolean);
   return (
     <li>
       <button className="flex w-full items-center justify-between gap-3 py-2 text-left" onClick={onOpen}>
@@ -179,6 +189,7 @@ function MonthTab({ onOpen }: { onOpen: (s: Spend) => void }) {
           <div><dd className={`font-semibold tabular-nums ${m.net < 0 ? 'text-critical' : ''}`}>{m.net < 0 ? '−' : ''}{fmtMoney(Math.abs(m.net))}</dd><dt className="text-xs text-muted">Left over</dt></div>
           <div><dd className="font-semibold tabular-nums">{fmtMoney(m.dailyAverage)}</dd><dt className="text-xs text-muted">Average a day</dt></div>
         </dl>
+        {m.refundable > 0 && <p className="text-xs text-muted mt-3 text-center">{fmtMoney(m.refundable)} of this is refundable, so your own spend is {fmtMoney(m.spent - m.refundable)}.</p>}
         {m.budget > 0 && month === today.slice(0, 7) && <p className="text-xs text-muted mt-3 text-center">{m.left < 0 ? `${fmtMoney(-m.left)} over budget` : `${fmtMoney(m.safePerDay)} a day keeps you within budget`}</p>}
       </div>
 
@@ -226,16 +237,69 @@ function MonthTab({ onOpen }: { onOpen: (s: Spend) => void }) {
   );
 }
 
+function RefundsTab({ onOpen }: { onOpen: (s: Spend) => void }) {
+  const spends = useStore((s) => s.tables.spends);
+  const today = useToday();
+  const onlineCall = useStore((s) => s.online_call);
+  const toast = useStore((s) => s.toast);
+  const r = useMemo(() => Logic.refunds(spends), [spends]);
+  const received = useMemo(() => spends.filter((s) => !s.deletedAt && s.refundFrom && s.refundStatus === 'Received').sort((a, b) => (a.refundedAt < b.refundedAt ? 1 : -1)).slice(0, 15), [spends]);
+  const byId = (id: string) => spends.find((s) => s.id === id)!;
+  const allBack = async (ids: string[], name: string) => {
+    try { await onlineCall('markRefundsReceived', { ids }); toast(`Marked everything from ${name} as received`, { tone: 'success' }); }
+    catch (e) { toast((e as Error).message, { tone: 'error' }); }
+  };
+  return (
+    <div className="space-y-4">
+      <div className="card p-4 text-center">
+        <div className="text-2xl font-semibold tabular-nums">{fmtMoney(r.total)}</div>
+        <div className="text-xs text-muted">to get back</div>
+      </div>
+      {r.people.length === 0 && <Card><Empty icon={<HandCoins size={26} />} title="Nobody owes you anything">When you add an expense, tick “Someone will pay me back” to track it here.</Empty></Card>}
+      {r.people.map((p) => (
+        <Card key={p.name} title={`${p.name} · ${fmtMoney(p.total)}`} action={<button className="btn-ghost !min-h-0 !py-1 !px-2 text-xs" onClick={() => allBack(p.ids, p.name)}><Check size={13} /> All received</button>}>
+          <ul className="divide-y divide-line -my-1">
+            {p.ids.map(byId).map((s) => (
+              <li key={s.id} className="flex items-center gap-2 py-2">
+                <button className="flex-1 min-w-0 text-left" onClick={() => onOpen(s)}>
+                  <span className="block text-sm truncate">{s.merchant || s.notes || 'Expense'}</span>
+                  <span className="block text-xs text-muted">{fmtDate(s.date, today)} <SyncMark id={s.id} /></span>
+                </button>
+                <span className="text-sm font-medium tabular-nums shrink-0">{fmtMoney(+s.amount)}</span>
+                <button className="btn-outline !min-h-0 !py-1 !px-2 text-xs shrink-0" onClick={() => markRefundReceived(s)}>Received</button>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ))}
+      {received.length > 0 && (
+        <Card title="Paid back">
+          <ul className="divide-y divide-line -my-1">
+            {received.map((s) => (
+              <li key={s.id} className="flex items-center justify-between gap-2 py-1.5 text-sm text-muted">
+                <span className="min-w-0 truncate">{s.refundFrom} · {s.merchant || 'Expense'}</span>
+                <span className="flex items-center gap-2 shrink-0"><span className="tabular-nums">{fmtMoney(+s.amount)}</span>
+                  <button className="btn-ghost !min-h-0 !p-1" aria-label={`Mark ${s.merchant} as still owed`} title="Still owed" onClick={() => updateSpend(s, { refundStatus: 'Pending' })}><RotateCcw size={13} /></button></span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+    </div>
+  );
+}
+
 export default function MoneyPage() {
   const review = useStore((s) => Logic.reviewQueue(s.tables.spends).length);
-  const [tab, setTab] = useState<'day' | 'month'>('day');
+  const owed = useStore((s) => Logic.refunds(s.tables.spends).total);
+  const [tab, setTab] = useState<'day' | 'month' | 'refunds'>('day');
   const [editing, setEditing] = useState<Spend | null>(null);
   const [accountsOpen, setAccountsOpen] = useState(false);
   return (
     <div className="space-y-4">
       <PageHeader title="Money" actions={<button className="btn-outline" onClick={() => setAccountsOpen(true)}><CreditCard size={15} /> Accounts</button>} />
-      <Segmented value={tab} onChange={setTab} ariaLabel="View" options={[{ value: 'day', label: 'Day' }, { value: 'month', label: review ? `Month · ${review} to review` : 'Month' }]} />
-      {tab === 'day' ? <DayTab onOpen={setEditing} /> : <MonthTab onOpen={setEditing} />}
+      <Segmented value={tab} onChange={setTab} ariaLabel="View" options={[{ value: 'day', label: 'Day' }, { value: 'month', label: review ? `Month · ${review}` : 'Month' }, { value: 'refunds', label: owed ? `Refunds · ${fmtMoney(owed)}` : 'Refunds' }]} />
+      {tab === 'day' ? <DayTab onOpen={setEditing} /> : tab === 'month' ? <MonthTab onOpen={setEditing} /> : <RefundsTab onOpen={setEditing} />}
       {editing && <EntryModal key={editing.id} spend={editing} onClose={() => setEditing(null)} />}
       {accountsOpen && <Modal title="Accounts and cards" onClose={() => setAccountsOpen(false)}><AccountsEditor /></Modal>}
     </div>

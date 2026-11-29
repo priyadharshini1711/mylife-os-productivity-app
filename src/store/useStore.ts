@@ -25,11 +25,11 @@ export interface Toast { id: number; message: string; tone?: 'info' | 'error' | 
 
 const emptyTables = (): Tables => ({
   routinePlans: [], routineItems: [], routineLogs: [], todos: [], goals: [], buyList: [], categories: [], accounts: [], spends: [],
-  projects: [], projectTasks: [], ideas: [], weightLog: [], foodLog: []
+  projects: [], projectTasks: [], ideas: [], weightLog: [], foodLog: [], foodDays: [], affirmations: []
 });
 const DEFAULT_SETTINGS: Settings = {
   ownerName: '', timezone: '', weekStartsOn: 1, budgets: {},
-  health: { startWeight: '', goalWeight: '', goalDate: '', calorieTarget: 0, proteinTarget: 0 },
+  health: { startWeight: '', goalWeight: '', goalDate: '', longGoalWeight: '', longGoalDate: '', calorieTarget: 0, proteinTarget: 0 },
   reminders: { nightly: { enabled: true, hour: 21, email: true, calendar: true } }
 };
 const TABLE_NAMES = Object.keys(emptyTables()) as TableName[];

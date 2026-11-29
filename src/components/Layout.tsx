@@ -1,5 +1,5 @@
 import {
-  AlertTriangle, Check, CloudOff, FolderKanban, HeartPulse, LoaderCircle, Menu, Plus, Repeat, Settings as SettingsIcon, ShoppingCart, Sun, Target, Wallet, type LucideIcon
+  AlertTriangle, Check, CloudOff, FolderKanban, HeartPulse, Sparkles, LoaderCircle, Menu, Plus, Repeat, Settings as SettingsIcon, ShoppingCart, Sun, Target, Wallet, type LucideIcon
 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
@@ -16,6 +16,7 @@ const NAV: Item[] = [
   { to: '/buy', label: 'Buy List', icon: ShoppingCart },
   { to: '/projects', label: 'Projects', icon: FolderKanban },
   { to: '/health', label: 'Health', icon: HeartPulse },
+  { to: '/affirmations', label: 'Affirmations', icon: Sparkles },
   { to: '/settings', label: 'Settings', icon: SettingsIcon }
 ];
 const BOTTOM = ['/', '/money', '/health'];

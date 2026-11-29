@@ -17,7 +17,8 @@ npm test
 | SMS tracker protocol: secret, ping, dedupe, debit → review, credit kept raw, learned categories | Automated |
 | Money review, transfers excluded, budget carry-forward, category limits | Automated + browser |
 | Manual money log: income and expenses, payment method, account, splits by method and account, accounts and income categories | Automated + browser |
-| Projects: progress, Behind and Overdue states, ideas started as projects | Automated + browser |
+| Projects: board columns, task stages, progress, Behind and Overdue, ideas started as projects | Automated + browser |
+| Buy-list terms, food journal (saves as you type), short- and long-term weight goals, affirmations, refundable expenses | Automated + browser |
 | Health: weight goal progress, food totals, auto-filled calories and protein | Automated + browser |
 | Nightly reminder email content; calendar event replaced, not duplicated | Automated, against stubs |
 | Every screen at 375 px wide with no overflow or console errors | Browser |

@@ -83,10 +83,10 @@ function Tip({ x, width, row, series }: { x: number; width: number; row: Row; se
     </div>
   );
 }
-function Axes({ width, max, rows, x }: { width: number; max: number; rows: Row[]; x: (i: number) => number }) {
+function Axes({ width, max, rows, x, min = 0 }: { width: number; max: number; rows: Row[]; x: (i: number) => number; min?: number }) {
   const n = everyNth(rows.length, width);
-  const ticks = [0, max / 2, max];
-  const y = (v: number) => M.t + (H - M.t - M.b) * (1 - v / max);
+  const ticks = [min, (min + max) / 2, max];
+  const y = (v: number) => M.t + (H - M.t - M.b) * (1 - (v - min) / (max - min));
   return (
     <g fontSize="10" fill="rgb(var(--faint))">
       {ticks.map((t) => (
@@ -100,13 +100,16 @@ function Axes({ width, max, rows, x }: { width: number; max: number; rows: Row[]
   );
 }
 
-export function LineChart({ rows, series, percent }: { rows: Row[]; series: Series[]; percent?: boolean }) {
+/** `fit` zooms the scale to the data's own range, for values like body weight that never go near zero. */
+export function LineChart({ rows, series, percent, fit }: { rows: Row[]; series: Series[]; percent?: boolean; fit?: boolean }) {
   const [ref, width] = useWidth();
   const [hover, setHover] = useState<number | null>(null);
   const peak = Math.max(0, ...rows.flatMap((r) => series.map((s) => +r[s.key] || 0)));
-  const max = percent ? 100 : niceMax(peak);
+  const low = Math.min(...rows.flatMap((r) => series.map((s) => +r[s.key] || 0)));
+  const min = fit ? Math.floor(low - 1) : 0;
+  const max = percent ? 100 : fit ? Math.ceil(peak + 1) : niceMax(peak);
   const x = (i: number) => M.l + (width - M.l - M.r) * (rows.length > 1 ? i / (rows.length - 1) : 0.5);
-  const y = (v: number) => M.t + (H - M.t - M.b) * (1 - v / max);
+  const y = (v: number) => M.t + (H - M.t - M.b) * (1 - (v - min) / (max - min));
   return (
     <div ref={ref} className="relative w-full" style={{ height: H }}>
       {width > 0 && (
@@ -122,7 +125,7 @@ export function LineChart({ rows, series, percent }: { rows: Row[]; series: Seri
             const i = Math.round(((e.touches[0].clientX - r.left - M.l) / Math.max(1, width - M.l - M.r)) * (rows.length - 1));
             setHover(Math.max(0, Math.min(rows.length - 1, i)));
           }}>
-          <Axes width={width} max={max} rows={rows} x={x} />
+          <Axes width={width} max={max} min={min} rows={rows} x={x} />
           {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={M.t} y2={H - M.b} stroke="rgb(var(--faint))" strokeWidth={1} />}
           {series.map((s) => (
             <g key={s.key}>

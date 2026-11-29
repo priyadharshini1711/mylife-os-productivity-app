@@ -15,9 +15,10 @@ Every write holds a script lock and is validated on the server. A repeated `requ
 | To-dos | `createTodo` (`title`, `list`, `date`), `updateTodo`, `setTodoDone` (`id`, `done`), `deleteTodo` |
 | Goals | `createGoal`, `updateGoal`, `deleteGoal` |
 | Buy list | `createBuyItem`, `updateBuyItem`, `deleteBuyItem`, `markBought` (`id`, `recordSpend`, `amount`, `categoryId`) |
-| Money | `createSpend` (`type`, `amount`, `merchant`, `categoryId`, `method`, `accountId`, `date`), `updateSpend`, `deleteSpend`, `confirmSpends` (`ids`), `createCategory` (`name`, `domain`), `updateCategory`, `deleteCategory`, `createAccount` (`name`, `type`), `updateAccount`, `deleteAccount` |
-| Projects | `createProject`, `updateProject`, `deleteProject`, `createProjectTask`, `updateProjectTask`, `setProjectTaskDone`, `deleteProjectTask`, `createIdea`, `updateIdea`, `deleteIdea`, `startIdeaAsProject` |
-| Health | `logWeight`, `updateWeight`, `deleteWeight`, `createFood`, `updateFood`, `deleteFood` |
+| Money | `createSpend` (`type`, `amount`, `merchant`, `categoryId`, `method`, `accountId`, `date`), `updateSpend`, `deleteSpend`, `confirmSpends` (`ids`), `createCategory` (`name`, `domain`), `updateCategory`, `deleteCategory`, `createAccount` (`name`, `type`), `updateAccount`, `deleteAccount`, `markRefundsReceived` (`ids`) |
+| Projects | `createProject`, `updateProject`, `deleteProject`, `createProjectTask`, `updateProjectTask`, `setProjectTaskStage` (`id`, `stage`), `setProjectTaskDone`, `deleteProjectTask`, `createIdea`, `updateIdea`, `deleteIdea`, `startIdeaAsProject` |
+| Health | `logWeight`, `updateWeight`, `deleteWeight`, `saveFoodDay` (`date`, `notes`, `calories`, `protein`), `createFood`, `updateFood`, `deleteFood` |
+| Affirmations | `createAffirmation`, `updateAffirmation`, `deleteAffirmation` |
 | Settings | `updateSettings` (`values`) |
 | Other | `batch` (`ops[]`, up to 50 writes under one lock) |
 

@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Repeat, Wallet } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Repeat, Sparkles, Wallet } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { Todo, TodoList } from '../api/types';
@@ -73,6 +73,7 @@ export default function TodayPage() {
   const [date, setDate] = useState(today);
   const routine = useMemo(() => Logic.routineDay(tables, date), [tables, date]);
   const review = useMemo(() => Logic.reviewQueue(tables.spends).length, [tables.spends]);
+  const affirmation = useMemo(() => Logic.dailyAffirmation(tables.affirmations, date), [tables.affirmations, date]);
   const isToday = date === today;
 
   return (
@@ -88,6 +89,12 @@ export default function TodayPage() {
           <button className="btn-ghost !min-h-0 !p-1.5" aria-label="Next day" onClick={() => setDate(Logic.addDays(date, 1))}><ChevronRight size={17} /></button>
         </div>
       </div>
+
+      {affirmation && (
+        <Link to="/affirmations" className="block card p-4 border-accent/30 bg-accent-soft/40 hover:border-accent/60">
+          <span className="flex items-start gap-2.5"><Sparkles size={16} className="text-accent mt-0.5 shrink-0" aria-hidden /><span className="text-[15px] leading-snug break-words">{affirmation.text}</span></span>
+        </Link>
+      )}
 
       {isToday && review > 0 && (
         <Link to="/money" className="card p-3 flex items-center gap-2 text-sm hover:border-faint/60"><Wallet size={16} className="text-accent" aria-hidden /><span className="flex-1">{review} {review === 1 ? 'spend' : 'spends'} to review</span><ChevronRight size={15} aria-hidden /></Link>

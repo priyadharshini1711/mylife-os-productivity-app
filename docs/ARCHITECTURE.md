@@ -21,14 +21,16 @@ Column definitions live in [`Config.js`](../backend/apps-script/Config.js). Ever
 | Routine_Logs | Append-only check-ins tied to item and plan. An untick appends `Undone`. |
 | Todos | `list` is Personal or Technical. Open to-dos dated today or earlier show on Today until done. |
 | Goals | `horizon` is Short or Long. Progress 0–100. |
-| Buy_List | Items to buy. `markBought` can create a spend. |
+| Buy_List | Items to buy. `horizon` is Short or Long. `markBought` can create a spend. |
 | Categories | `domain` is Spend or Income. `cat_spend_transfers` is listed but never counted. |
 | Accounts | Where money moves: Bank, Card, Cash or Wallet. `acc_cash` is created at setup. |
-| Spends | Every money entry. `type` is Expense or Income; rows with an empty type are expenses. `method` is Cash, Card, UPI, Net banking or Other; `accountId` links to Accounts. `status` is Review (from SMS) or Confirmed. |
+| Spends | Every money entry. `type` is Expense or Income; rows with an empty type are expenses. `method` is Cash, Card, UPI, Net banking or Other; `accountId` links to Accounts. `refundFrom` names who will pay it back; `refundStatus` is Pending or Received. `status` is Review (from SMS) or Confirmed. |
 | Bank_SMS | Append-only raw rows from the tracker app, deduplicated by its ID. |
-| Projects, Project_Tasks | Projects with a goal date. Tasks with due dates. |
+| Projects, Project_Tasks | Project `status` is the board column: New, In progress, On hold or Done; 3.0's Active is shown as In progress. Task `stage` is To do, Doing or Done, kept in step with `done`. |
 | Ideas | Long-term project ideas. `startIdeaAsProject` creates a project. |
-| Weight_Log, Food_Log | Health tracking. Targets live in Settings. |
+| Weight_Log, Food_Log | Weigh-ins, and optional per-item food numbers. |
+| Food_Days | One row per date (ID `fday_YYYYMMDD`): free-text notes plus the day's calories and protein. Typed totals win over item sums. |
+| Affirmations | Text plus a favourite flag. The daily one rotates through favourites, or through all if none are starred. |
 | Settings | Key/JSON value: budgets by month, health targets, nightly reminder, time zone. |
 | Activity_Log | Append-only history of changes. |
 

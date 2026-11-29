@@ -1,16 +1,17 @@
 # MyLife OS
 
-A personal app for your phone and laptop, with eight sections:
+A personal app for your phone and laptop, with nine sections:
 
 | Section | What it's for |
 |---|---|
 | **Today** | The day's routine checklist, personal to-dos and technical to-dos. Unfinished to-dos carry forward until done. |
 | **Routines** | Routine plans with start dates, such as this month's ten things and a changed set from January. Copy a plan, edit it, and keep your history. |
 | **Goals** | Short-term and long-term goals with target dates and progress. |
-| **Money** | A daily log of what you spent and what came in: amount, what it was for, category, cash, card, UPI or net banking, and which account or card. Monthly budget split by category, with month totals, average spend a day, and splits by category, payment method and account. Bank-message spends wait for review. |
-| **Buy List** | Things to buy. Mark one bought and record it as a spend. |
-| **Projects** | Projects with goal dates and tasks, flagged when behind schedule. Plus long-term project ideas. |
-| **Health** | Weight goal and trend, daily calorie and protein targets, and a food log. |
+| **Money** | A daily log of what you spent and what came in: amount, what it was for, category, cash, card, UPI or net banking, and which account or card. Mark an expense as refundable from Office, Father or anyone, and track what you're owed. Monthly budget split by category, with month totals, average spend a day, and splits by category, payment method and account. Bank-message spends wait for review. |
+| **Buy List** | Short-term and long-term lists of things to buy. Mark one bought and record it as a spend. |
+| **Projects** | A board of projects in New, In progress and Done. Each project's tasks have their own To do, Doing and Done board. Start a project from an idea; ideas are a simple list. |
+| **Health** | Short- and long-term weight goals with a trend. A daily food journal in plain words, with a Copy for Claude button for working out calories and protein, then the day's totals. |
+| **Affirmations** | Your affirmations. One shows on Today each day, with starred ones first. |
 | **Settings** | Nightly reminder, spend categories, bank message connection. |
 
 **Your data lives in a Google Sheet you own.** The app is a static website (a React PWA) talking to a small Google Apps Script backend in your account.

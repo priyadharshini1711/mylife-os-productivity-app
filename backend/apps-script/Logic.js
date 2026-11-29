@@ -174,6 +174,7 @@ var Logic = (function () {
       safePerDay: current ? Math.max(0, left) / Math.max(1, total - elapsed + 1) : 0,
       byCategory: Object.keys(byCat).map(function (k) { return byCat[k]; }).sort(function (a, b) { return b.amount - a.amount; }),
       days: days,
+      refundable: list.filter(function (s) { return s.refundFrom; }).reduce(function (n, s) { return n + (+s.amount || 0); }, 0),
       transfers: list.filter(function (s) { return s.categoryId === TRANSFERS; }).reduce(function (n, s) { return n + (+s.amount || 0); }, 0)
     };
   }
@@ -186,6 +187,19 @@ var Logic = (function () {
     entries.forEach(function (s) { if (s.type === 'Income') income += +s.amount || 0; else if (s.categoryId !== TRANSFERS) spent += +s.amount || 0; });
     return { entries: entries, spent: spent, income: income };
   }
+  /** Money others owe you back, grouped by who. Names match without regard to case. */
+  function refunds(spends) {
+    var groups = {}, total = 0;
+    (spends || []).forEach(function (s) {
+      if (!live(s) || !s.refundFrom || s.refundStatus === 'Received' || s.type === 'Income') return;
+      var k = s.refundFrom.trim().toLowerCase();
+      groups[k] = groups[k] || { name: s.refundFrom.trim(), total: 0, ids: [] };
+      groups[k].total += +s.amount || 0;
+      groups[k].ids.push(s.id);
+      total += +s.amount || 0;
+    });
+    return { total: total, people: Object.keys(groups).map(function (k) { return groups[k]; }).sort(function (a, b) { return b.total - a.total; }) };
+  }
   function reviewQueue(spends) {
     return (spends || []).filter(function (s) { return live(s) && s.status === 'Review'; })
       .sort(function (a, b) { return a.date === b.date ? (a.createdAt < b.createdAt ? -1 : 1) : a.date < b.date ? -1 : 1; });
@@ -193,6 +207,9 @@ var Logic = (function () {
 
   // ---------- Projects ----------
   /** Behind means less done than the share of time already used, by a clear margin, or the goal date has passed. */
+  function taskStage(t) { return t.stage || (t.done ? 'Done' : 'To do'); }
+  /** 3.0 projects used 'Active'; it means the same as In progress. */
+  function projectColumn(p) { return p.status === 'Active' ? 'In progress' : p.status || 'New'; }
   function projectStatus(project, tasks, today) {
     var mine = (tasks || []).filter(function (t) { return live(t) && t.projectId === project.id; });
     var done = mine.filter(function (t) { return t.done; }).length, total = mine.length;
@@ -211,21 +228,40 @@ var Logic = (function () {
   }
 
   // ---------- Health ----------
+  function goalView(latest, start, weight, date, today) {
+    var goal = +weight || null;
+    if (!goal) return null;
+    var progress = latest !== null && start && start !== goal ? Math.max(0, Math.min(100, Math.round((start - latest) / (start - goal) * 100))) : null;
+    return { weight: goal, date: date || '', toGo: latest !== null ? Math.round((latest - goal) * 10) / 10 : null, progress: progress, daysLeft: date ? diffDays(date, today) : null };
+  }
   function buildHealth(data, opts) {
     var weights = (data.weightLog || []).filter(function (w) { return live(w) && +w.weight > 0; }).sort(function (a, b) { return a.date === b.date ? (a.createdAt < b.createdAt ? -1 : 1) : a.date < b.date ? -1 : 1; });
-    var h = (opts.settings && opts.settings.health) || {};
+    var h = (opts.settings && opts.settings.health) || {}, date = opts.date || opts.today;
     var latest = weights.length ? +weights[weights.length - 1].weight : null;
-    var start = +h.startWeight || (weights.length ? +weights[0].weight : null), goal = +h.goalWeight || null;
-    var progress = null;
-    if (latest !== null && start && goal && start !== goal) progress = Math.max(0, Math.min(100, Math.round((start - latest) / (start - goal) * 100)));
-    var food = (data.foodLog || []).filter(function (f) { return live(f) && f.date === (opts.date || opts.today); });
+    var start = +h.startWeight || (weights.length ? +weights[0].weight : null);
+    var short = goalView(latest, start, h.goalWeight, h.goalDate, opts.today), long = goalView(latest, start, h.longGoalWeight, h.longGoalDate, opts.today);
+    var items = (data.foodLog || []).filter(function (f) { return live(f) && f.date === date; });
+    var day = (data.foodDays || []).filter(function (d) { return live(d) && d.date === date; })[0] || null;
+    var itemCalories = items.reduce(function (n, f) { return n + (+f.calories || 0); }, 0), itemProtein = items.reduce(function (n, f) { return n + (+f.protein || 0); }, 0);
+    // Totals typed in for the day win; otherwise add up any items that have numbers.
     return {
-      latest: latest, start: start, goal: goal, toGo: latest !== null && goal ? Math.round((latest - goal) * 10) / 10 : null, progress: progress,
+      latest: latest, start: start, short: short, long: long,
+      goal: short ? short.weight : null, toGo: short ? short.toGo : null, progress: short ? short.progress : null,
       series: weights.slice(-60).map(function (w) { return { key: w.id, label: w.date.slice(5), Weight: +w.weight }; }),
-      calories: food.reduce(function (n, f) { return n + (+f.calories || 0); }, 0),
-      protein: food.reduce(function (n, f) { return n + (+f.protein || 0); }, 0),
+      day: day,
+      calories: day && day.calories !== '' ? +day.calories : itemCalories,
+      protein: day && day.protein !== '' ? +day.protein : itemProtein,
       calorieTarget: +h.calorieTarget || 0, proteinTarget: +h.proteinTarget || 0
     };
+  }
+
+  /** The same affirmation all day, a different one each day. Favourites only, if you have any. */
+  function dailyAffirmation(list, date) {
+    var all = (list || []).filter(live);
+    var favs = all.filter(function (a) { return a.favorite; });
+    var pool = (favs.length ? favs : all).slice().sort(function (a, b) { return a.createdAt < b.createdAt ? -1 : 1; });
+    if (!pool.length) return null;
+    return pool[Math.abs(diffDays(date, '2020-01-01')) % pool.length];
   }
 
   // ---------- Reminders ----------
@@ -242,7 +278,7 @@ var Logic = (function () {
   return {
     TRANSFERS: TRANSFERS, pad: pad, addDays: addDays, diffDays: diffDays, weekday: weekday, daysInMonth: daysInMonth, addMonths: addMonths, localDate: localDate,
     activePlan: activePlan, itemRunsOn: itemRunsOn, routineLogMap: routineLogMap, routineDay: routineDay, planStats: planStats,
-    todosFor: todosFor, guessCategory: guessCategory, moneyDay: moneyDay, isExpense: isExpense, budgetFor: budgetFor, buildMoney: buildMoney, reviewQueue: reviewQueue,
+    todosFor: todosFor, guessCategory: guessCategory, moneyDay: moneyDay, refunds: refunds, taskStage: taskStage, projectColumn: projectColumn, dailyAffirmation: dailyAffirmation, isExpense: isExpense, budgetFor: budgetFor, buildMoney: buildMoney, reviewQueue: reviewQueue,
     projectStatus: projectStatus, buildHealth: buildHealth, buildNightly: buildNightly
   };
 })();

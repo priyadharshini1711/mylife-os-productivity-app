@@ -27,7 +27,7 @@ const json = (v) => JSON.parse(JSON.stringify(v));
 test('setup creates every tab and default spend categories, and is safe to re-run', () => {
   const b = fresh();
   const tabs = Object.keys(b.state().spreadsheets[b.state().properties.SPREADSHEET_ID].sheets).sort();
-  assert.deepEqual(tabs, ['Accounts', 'Activity_Log', 'Bank_SMS', 'Buy_List', 'Categories', 'Food_Log', 'Goals', 'Ideas', 'Project_Tasks', 'Projects', 'Routine_Items', 'Routine_Logs', 'Routine_Plans', 'Settings', 'Spends', 'Todos', 'Weight_Log']);
+  assert.deepEqual(tabs, ['Accounts', 'Activity_Log', 'Affirmations', 'Bank_SMS', 'Buy_List', 'Categories', 'Food_Days', 'Food_Log', 'Goals', 'Ideas', 'Project_Tasks', 'Projects', 'Routine_Items', 'Routine_Logs', 'Routine_Plans', 'Settings', 'Spends', 'Todos', 'Weight_Log']);
   assert.equal(b.sheetRows('Categories').length, 17);
   ok(b, 'createTodo', { title: 'keep', list: 'Personal' });
   b.setup();
@@ -225,6 +225,7 @@ test('health: weight goal progress, food totals, validation', () => {
   const data = json(ok(b, 'bootstrap'));
   const h = b.ctx.Logic.buildHealth(data, { today, settings: data.settings });
   assert.deepEqual([h.latest, h.toGo, h.progress, h.calories, h.protein, h.calorieTarget], [76, 6, 40, 750, 35, 1800]);
+  assert.equal(h.long, null, 'no long-term goal set');
   assert.equal(h.series.length, 2);
 });
 

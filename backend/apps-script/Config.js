@@ -2,7 +2,7 @@
  * MyLife OS – schema and constants. This file is the source of truth for the spreadsheet layout.
  * Column types: s = string, n = number, b = boolean, j = JSON. Dates are stored as ISO 8601 strings.
  */
-var APP_VERSION = '3.0.0';
+var APP_VERSION = '3.1.0';
 var SPREADSHEET_NAME = 'MyLife OS';
 
 var ENUMS = {
@@ -13,7 +13,10 @@ var ENUMS = {
   buyStatus: ['To buy', 'Bought', 'Dropped'],
   spendStatus: ['Review', 'Confirmed'],
   spendSource: ['SMS', 'Manual', 'Buy list'],
-  projectStatus: ['Active', 'On hold', 'Done'],
+  // 'Active' is kept so rows from 3.0 still validate; the app shows it as In progress.
+  projectStatus: ['New', 'In progress', 'On hold', 'Done', 'Active'],
+  taskStage: ['To do', 'Doing', 'Done'],
+  refundStatus: ['Pending', 'Received'],
   ideaStatus: ['Idea', 'Started', 'Parked'],
   meal: ['Breakfast', 'Lunch', 'Dinner', 'Snack'],
   routineLogStatus: ['Done', 'Undone'],
@@ -56,9 +59,9 @@ var SCHEMAS = {
   },
   Buy_List: {
     prefix: 'buy', entity: 'buyItem',
-    columns: audit({ id: 's', name: 's', price: 'n', priority: 's', link: 's', status: 's', boughtAt: 's', spendId: 's', notes: 's' }),
-    editable: ['name', 'price', 'priority', 'link', 'status', 'notes'],
-    enums: { priority: 'priority', status: 'buyStatus' }, dates: [], refs: {}
+    columns: audit({ id: 's', name: 's', horizon: 's', price: 'n', priority: 's', link: 's', status: 's', boughtAt: 's', spendId: 's', notes: 's' }),
+    editable: ['name', 'horizon', 'price', 'priority', 'link', 'status', 'notes'],
+    enums: { priority: 'priority', status: 'buyStatus', horizon: 'horizon' }, dates: [], refs: {}
   },
   Categories: {
     prefix: 'cat', entity: 'category',
@@ -73,9 +76,9 @@ var SCHEMAS = {
   },
   Spends: {
     prefix: 'spd', entity: 'spend',
-    columns: audit({ id: 's', date: 's', type: 's', amount: 'n', merchant: 's', categoryId: 's', method: 's', accountId: 's', status: 's', source: 's', smsId: 's', rawText: 's', notes: 's' }),
-    editable: ['date', 'type', 'amount', 'merchant', 'categoryId', 'method', 'accountId', 'status', 'notes'],
-    enums: { status: 'spendStatus', type: 'entryType', method: 'payMethod' }, dates: ['date'], refs: { categoryId: 'Categories', accountId: 'Accounts' }
+    columns: audit({ id: 's', date: 's', type: 's', amount: 'n', merchant: 's', categoryId: 's', method: 's', accountId: 's', status: 's', source: 's', smsId: 's', rawText: 's', notes: 's', refundFrom: 's', refundStatus: 's', refundedAt: 's' }),
+    editable: ['date', 'type', 'amount', 'merchant', 'categoryId', 'method', 'accountId', 'status', 'notes', 'refundFrom', 'refundStatus'],
+    enums: { status: 'spendStatus', type: 'entryType', method: 'payMethod', refundStatus: 'refundStatus' }, dates: ['date'], refs: { categoryId: 'Categories', accountId: 'Accounts' }
   },
   /** Raw messages from the SMS Money Tracker phone app, kept exactly as received. */
   Bank_SMS: {
@@ -90,7 +93,7 @@ var SCHEMAS = {
   },
   Project_Tasks: {
     prefix: 'ptk', entity: 'projectTask',
-    columns: audit({ id: 's', projectId: 's', title: 's', dueDate: 's', done: 'b', doneAt: 's', sortOrder: 'n' }),
+    columns: audit({ id: 's', projectId: 's', title: 's', dueDate: 's', stage: 's', done: 'b', doneAt: 's', sortOrder: 'n' }),
     editable: ['title', 'dueDate', 'sortOrder'], enums: {}, dates: ['dueDate'], refs: {}
   },
   Ideas: {
@@ -107,6 +110,17 @@ var SCHEMAS = {
     prefix: 'food', entity: 'food',
     columns: audit({ id: 's', date: 's', meal: 's', item: 's', calories: 'n', protein: 'n' }),
     editable: ['date', 'meal', 'item', 'calories', 'protein'], enums: { meal: 'meal' }, dates: ['date'], refs: {}
+  },
+  /** One row per day: what was eaten, in free text, and the day's totals once worked out. */
+  Food_Days: {
+    prefix: 'fday', entity: 'foodDay',
+    columns: audit({ id: 's', date: 's', notes: 's', calories: 'n', protein: 'n' }),
+    editable: ['notes', 'calories', 'protein'], enums: {}, dates: ['date'], refs: {}
+  },
+  Affirmations: {
+    prefix: 'aff', entity: 'affirmation',
+    columns: audit({ id: 's', text: 's', favorite: 'b' }),
+    editable: ['text', 'favorite'], enums: {}, dates: [], refs: {}
   },
   Activity_Log: {
     prefix: 'evt', entity: 'activity', appendOnly: true,
@@ -126,7 +140,8 @@ var DEFAULT_SETTINGS = {
   weekStartsOn: 1,
   /** Month 'YYYY-MM' → { total, categories: { categoryId: limit } }. A month without an entry uses the latest earlier one. */
   budgets: {},
-  health: { startWeight: '', goalWeight: '', goalDate: '', calorieTarget: 0, proteinTarget: 0 },
+  /** goalWeight/goalDate is the short-term goal; longGoalWeight/longGoalDate the long-term one. */
+  health: { startWeight: '', goalWeight: '', goalDate: '', longGoalWeight: '', longGoalDate: '', calorieTarget: 0, proteinTarget: 0 },
   reminders: { nightly: { enabled: true, hour: 21, email: true, calendar: true } }
 };
 
@@ -136,4 +151,5 @@ var DEFAULT_SPEND_CATEGORIES = [
   ['health', 'Health'], ['entertainment', 'Entertainment'], ['family', 'Family'], ['investments', 'Investments'],
   ['other', 'Other'], ['transfers', 'Transfers (not spending)']
 ];
+var DEFAULT_AFFIRMATIONS = ['Small steps every day add up.', 'I keep the promises I make to myself.', 'I am calm, focused and capable.'];
 var DEFAULT_INCOME_CATEGORIES = [['salary', 'Salary'], ['freelance', 'Freelance'], ['interest', 'Interest'], ['refund', 'Refund'], ['gift', 'Gift'], ['other', 'Other income']];

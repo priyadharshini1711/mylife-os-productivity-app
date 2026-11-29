@@ -13,6 +13,7 @@ const BuyListPage = lazy(() => import('./pages/BuyList'));
 const ProjectsPage = lazy(() => import('./pages/Projects'));
 const HealthPage = lazy(() => import('./pages/Health'));
 const SettingsPage = lazy(() => import('./pages/Settings'));
+const AffirmationsPage = lazy(() => import('./pages/Affirmations'));
 
 export default function App() {
   const init = useStore((s) => s.init);
@@ -50,6 +51,7 @@ export default function App() {
           <Route path="/buy" element={<BuyListPage />} />
           <Route path="/projects" element={<ProjectsPage />} />
           <Route path="/health" element={<HealthPage />} />
+          <Route path="/affirmations" element={<AffirmationsPage />} />
           <Route path="/settings" element={<SettingsPage onDisconnect={() => setConnected(false)} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

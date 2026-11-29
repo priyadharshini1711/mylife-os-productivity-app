@@ -1,6 +1,6 @@
 /** User-level operations. Each creates the optimistic record and the queued request the server will confirm. */
 import { call, randomHex } from '../api/client';
-import type { Account, BuyItem, EntryType, FoodEntry, Goal, PayMethod, Idea, Project, ProjectTask, RoutineItem, RoutinePlan, Settings, Spend, TableName, Todo, WeightEntry } from '../api/types';
+import type { Account, Affirmation, BuyItem, EntryType, FoodDay, FoodEntry, Goal, PayMethod, TaskStage, Idea, Project, ProjectTask, RoutineItem, RoutinePlan, Settings, Spend, TableName, Todo, WeightEntry } from '../api/types';
 import { Logic } from '../lib/logic';
 import { useStore } from './useStore';
 
@@ -66,16 +66,17 @@ export const updateGoal = (id: string, c: Partial<Goal>) => update('updateGoal',
 export const deleteGoal = (id: string) => remove('deleteGoal', 'goals', id, 'Delete goal');
 
 // Buy list
-export const createBuyItem = (name: string, price: number | '', priority: BuyItem['priority'] = 'Medium') =>
-  create<BuyItem>('createBuyItem', 'buyList', { id: newId('buy'), name, price, priority, link: '', status: 'To buy', boughtAt: '', spendId: '', notes: '', ...audit() }, `Add “${name}”`);
+export const createBuyItem = (name: string, price: number | '', priority: BuyItem['priority'] = 'Medium', horizon: BuyItem['horizon'] = 'Short') =>
+  create<BuyItem>('createBuyItem', 'buyList', { id: newId('buy'), name, horizon, price, priority, link: '', status: 'To buy', boughtAt: '', spendId: '', notes: '', ...audit() }, `Add “${name}”`);
 export const updateBuyItem = (id: string, c: Partial<BuyItem>) => update('updateBuyItem', 'buyList', id, c, 'Update item');
 export const deleteBuyItem = (id: string) => remove('deleteBuyItem', 'buyList', id, 'Delete item');
 
 // Money
-export function createSpend(input: { amount: number; merchant: string; categoryId: string; date?: string; notes?: string; type?: EntryType; method?: PayMethod | ''; accountId?: string }) {
+export function createSpend(input: { amount: number; merchant: string; categoryId: string; date?: string; notes?: string; type?: EntryType; method?: PayMethod | ''; accountId?: string; refundFrom?: string }) {
   const record: Spend = {
     id: newId('spd'), date: input.date || today(), type: input.type || 'Expense', amount: input.amount, merchant: input.merchant, categoryId: input.categoryId,
-    method: input.method || '', accountId: input.accountId || '', status: 'Confirmed', source: 'Manual', smsId: '', rawText: '', notes: input.notes || '', ...audit()
+    method: input.method || '', accountId: input.accountId || '', status: 'Confirmed', source: 'Manual', smsId: '', rawText: '', notes: input.notes || '',
+    refundFrom: (input.refundFrom || '').trim(), refundStatus: input.refundFrom && input.refundFrom.trim() ? 'Pending' : '', refundedAt: '', ...audit()
   };
   return create<Spend>('createSpend', 'spends', record, record.type === 'Income' ? 'Add income' : 'Add spend');
 }
@@ -86,24 +87,27 @@ export function updateSpend(spend: Spend, c: Partial<Spend>) {
   update('updateSpend', 'spends', spend.id, changes, 'Update spend');
 }
 export const deleteSpend = (id: string) => remove('deleteSpend', 'spends', id, 'Delete spend');
+export function markRefundReceived(spend: Spend) {
+  s().write({ action: 'markRefundsReceived', payload: { ids: [spend.id] }, label: `Refund received for “${spend.merchant || 'expense'}”`, local: { table: 'spends', id: spend.id, patch: { refundStatus: 'Received', refundedAt: nowIso() } } });
+}
 export function confirmSpend(spend: Spend) {
   s().write({ action: 'confirmSpends', payload: { ids: [spend.id] }, label: 'Confirm spend', local: { table: 'spends', id: spend.id, patch: { status: 'Confirmed' } } });
 }
 
 // Projects and ideas
 export const createProject = (name: string, goalDate = '') =>
-  create<Project>('createProject', 'projects', { id: newId('prj'), name, description: '', goalDate, status: 'Active', completedAt: '', ...audit() }, `Add project “${name}”`);
+  create<Project>('createProject', 'projects', { id: newId('prj'), name, description: '', goalDate, status: 'New', completedAt: '', ...audit() }, `Add project “${name}”`);
 export const updateProject = (id: string, c: Partial<Project>) => update('updateProject', 'projects', id, c, 'Update project');
 export const deleteProject = (id: string) => remove('deleteProject', 'projects', id, 'Delete project');
 export function createProjectTask(projectId: string, title: string, dueDate = '') {
   const order = s().tables.projectTasks.filter((t) => t.projectId === projectId && !t.deletedAt).length;
-  return create<ProjectTask>('createProjectTask', 'projectTasks', { id: newId('ptk'), projectId, title, dueDate, done: false, doneAt: '', sortOrder: order, ...audit() }, `Add task “${title}”`);
+  return create<ProjectTask>('createProjectTask', 'projectTasks', { id: newId('ptk'), projectId, title, dueDate, stage: 'To do', done: false, doneAt: '', sortOrder: order, ...audit() }, `Add task “${title}”`);
 }
 export const updateProjectTask = (id: string, c: Partial<ProjectTask>) => update('updateProjectTask', 'projectTasks', id, c, 'Update task');
 export const deleteProjectTask = (id: string) => remove('deleteProjectTask', 'projectTasks', id, 'Delete task');
-export function setProjectTaskDone(task: ProjectTask, done: boolean) {
-  const doneAt = done ? nowIso() : '';
-  s().write({ action: 'setProjectTaskDone', payload: { id: task.id, done, doneAt }, label: `Update “${task.title}”`, local: { table: 'projectTasks', id: task.id, patch: { done, doneAt } } });
+export function setProjectTaskStage(task: ProjectTask, stage: TaskStage) {
+  const done = stage === 'Done';
+  s().write({ action: 'setProjectTaskStage', payload: { id: task.id, stage }, label: `Move “${task.title}”`, local: { table: 'projectTasks', id: task.id, patch: { stage, done, doneAt: done ? nowIso() : '' } } });
 }
 export const createIdea = (title: string) =>
   create<Idea>('createIdea', 'ideas', { id: newId('idea'), title, notes: '', tags: '', status: 'Idea', projectId: '', ...audit() }, `Add idea “${title}”`);
@@ -117,6 +121,18 @@ export const deleteWeight = (id: string) => remove('deleteWeight', 'weightLog', 
 export const createFood = (input: { item: string; meal: FoodEntry['meal']; calories: number | ''; protein: number | ''; date?: string }) =>
   create<FoodEntry>('createFood', 'foodLog', { id: newId('food'), date: input.date || today(), meal: input.meal, item: input.item, calories: input.calories, protein: input.protein, ...audit() }, `Log “${input.item}”`);
 export const deleteFood = (id: string) => remove('deleteFood', 'foodLog', id, 'Delete food entry');
+/** The day's journal row has an ID made from its date, so every device updates the same row. */
+export function saveFoodDay(date: string, changes: Partial<Pick<FoodDay, 'notes' | 'calories' | 'protein'>>) {
+  const id = 'fday_' + date.replace(/-/g, '');
+  const existing = s().tables.foodDays.find((d) => d.id === id);
+  const record: FoodDay = existing ? { ...existing, ...changes } : { id, date, notes: '', calories: '', protein: '', ...audit(), ...changes };
+  s().write({ action: 'saveFoodDay', payload: { date, ...changes }, label: 'Save food journal', local: { table: 'foodDays', id, record } });
+}
+
+export const createAffirmation = (text: string) =>
+  create<Affirmation>('createAffirmation', 'affirmations', { id: newId('aff'), text, favorite: false, ...audit() }, 'Add affirmation');
+export const updateAffirmation = (id: string, c: Partial<Affirmation>) => update('updateAffirmation', 'affirmations', id, c, 'Update affirmation');
+export const deleteAffirmation = (id: string) => remove('deleteAffirmation', 'affirmations', id, 'Delete affirmation');
 
 // Categories
 export function createCategory(name: string, domain: 'Spend' | 'Income' = 'Spend') {

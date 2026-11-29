@@ -16,6 +16,7 @@ function setup() {
     seedSettings();
     seedCategories();
     seedAccounts();
+    seedAffirmations();
     Db.flushLogs();
     var key = null;
     if (!props.getProperty('ACCESS_KEY_HASH')) key = generateAccessKey();
@@ -81,6 +82,14 @@ function seedCategories() {
     });
   });
   Db.insertMany('Categories', rows);
+}
+
+function seedAffirmations() {
+  if (Db.all('Affirmations').length) return;
+  var now = nowIso();
+  Db.insertMany('Affirmations', DEFAULT_AFFIRMATIONS.map(function (text) {
+    return { id: newId('aff'), text: text, favorite: false, createdAt: now, updatedAt: now, deletedAt: '' };
+  }));
 }
 
 function seedAccounts() {

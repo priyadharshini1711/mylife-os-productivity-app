@@ -81,5 +81,14 @@ ok('createSpend', { type: 'Income', amount: 85000, merchant: 'November salary', 
 [[-2, 180, 'Vegetables', 'cat_spend_groceries', 'Cash', 'acc_cash'], [-2, 1450, 'Dinner with friends', 'cat_spend_food', 'Card', icici.id], [-1, 99, 'Metro card top-up', 'cat_spend_travel', 'UPI', hdfc.id], [-1, 650, 'Electricity bill', 'cat_spend_bills', 'Net banking', hdfc.id], [0, 40, 'Tea', 'cat_spend_food', 'Cash', 'acc_cash']]
   .forEach(([n, amount, merchant, categoryId, method, accountId]) => ok('createSpend', { amount, merchant, categoryId, method, accountId, date: day(n) }));
 
+ok('updateProject', { id: site.id, changes: { status: 'In progress' } });
+ok('createBuyItem', { name: 'A small car', price: 650000, priority: 'Medium', horizon: 'Long' });
+ok('createBuyItem', { name: 'MacBook Pro', price: 190000, priority: 'High', horizon: 'Long' });
+ok('createSpend', { amount: 650, merchant: 'Cab to client office', categoryId: 'cat_spend_travel', method: 'UPI', accountId: hdfc.id, refundFrom: 'Office', date: day(-2) });
+ok('createSpend', { amount: 1200, merchant: 'Medicines for Appa', categoryId: 'cat_spend_health', method: 'Card', accountId: icici.id, refundFrom: 'Father', date: day(-1) });
+ok('createSpend', { amount: 400, merchant: 'Concert ticket for Divya', categoryId: 'cat_spend_entertainment', method: 'UPI', accountId: hdfc.id, refundFrom: 'Divya', date: day(-3) });
+ok('saveFoodDay', { date: day(-1), notes: ['Chai x3', 'Almonds and walnuts', 'Lunch: 2 chapati, dal, bhindi, curd', 'Dinner: idli x3, sambar'].join(String.fromCharCode(10)), calories: 1550, protein: 52 });
+ok('saveFoodDay', { date: today, notes: ['Chai x2', 'A handful of cashews'].join(String.fromCharCode(10)) });
+
 b.save();
 console.log('Seeded local data in', statePath, '| next plan starts', next.startDate);

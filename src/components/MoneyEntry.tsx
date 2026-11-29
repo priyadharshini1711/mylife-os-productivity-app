@@ -36,6 +36,9 @@ export function EntryForm({ date, autoFocus, onSaved }: { date?: string; autoFoc
   const [categoryId, setCategoryId] = useState('');
   const [method, setMethod] = useState<PayMethod>((last.Expense && last.Expense.method) || 'UPI');
   const [accountId, setAccountId] = useState((last.Expense && last.Expense.accountId) || '');
+  const [refundable, setRefundable] = useState(false);
+  const [refundFrom, setRefundFrom] = useState('');
+  const people = useRefundPeople();
   const accounts = accountsFor(tables, method);
   const account = accounts.find((a) => a.id === accountId) ? accountId : (accounts[0] ? accounts[0].id : '');
   const cats = spendCategories(tables, type === 'Income' ? 'Income' : 'Spend');
@@ -49,9 +52,9 @@ export function EntryForm({ date, autoFocus, onSaved }: { date?: string; autoFoc
   const save = (e: React.FormEvent) => {
     e.preventDefault();
     if (!(+amount > 0)) return;
-    createSpend({ type, amount: +amount, merchant: what.trim(), categoryId, method, accountId: account, date: date || today });
+    createSpend({ type, amount: +amount, merchant: what.trim(), categoryId, method, accountId: account, date: date || today, refundFrom: type === 'Expense' && refundable ? refundFrom.trim() : '' });
     try { localStorage.setItem(LAST, JSON.stringify({ ...readLast(), [type]: { method, accountId: account } })); } catch { /* only a convenience */ }
-    setAmount(''); setWhat(''); setCategoryId('');
+    setAmount(''); setWhat(''); setCategoryId(''); setRefundable(false); setRefundFrom('');
     onSaved?.();
   };
 
@@ -69,11 +72,39 @@ export function EntryForm({ date, autoFocus, onSaved }: { date?: string; autoFoc
             className={`rounded-md px-2.5 py-1.5 text-xs font-medium border ${method === m ? 'border-accent bg-accent-soft' : 'border-line text-muted'}`}>{m}</button>
         ))}
       </div>
+      {type === 'Expense' && (
+        <div className="flex items-center gap-2 flex-wrap">
+          <label className="flex items-center gap-1.5 text-xs text-muted cursor-pointer"><input type="checkbox" className="h-4 w-4 accent-[rgb(var(--accent))]" checked={refundable} onChange={(e) => setRefundable(e.target.checked)} /> Someone will pay me back</label>
+          {refundable && <RefundWho value={refundFrom} onChange={setRefundFrom} people={people} />}
+        </div>
+      )}
       <div className="flex gap-2">
         <Select ariaLabel="Account" className="flex-1 min-w-0" value={account} onChange={setAccountId} options={accounts.length ? accounts.map((a) => ({ value: a.id, label: a.name })) : [{ value: '', label: 'No accounts yet' }]} />
-        <button className="btn-primary shrink-0" disabled={!(+amount > 0)}>Add</button>
+        <button className="btn-primary shrink-0" disabled={!(+amount > 0) || (refundable && type === 'Expense' && !refundFrom.trim())}>Add</button>
       </div>
     </form>
+  );
+}
+
+/** Who has paid you back before, plus the usual two, offered as quick picks. */
+export function useRefundPeople(): string[] {
+  const spends = useStore((s) => s.tables.spends);
+  return useMemo(() => {
+    const seen = new Map<string, string>();
+    ['Office', 'Father'].concat(spends.filter((s) => s.refundFrom && !s.deletedAt).map((s) => s.refundFrom)).forEach((n) => { const k = n.trim().toLowerCase(); if (k && !seen.has(k)) seen.set(k, n.trim()); });
+    return Array.from(seen.values());
+  }, [spends]);
+}
+
+export function RefundWho({ value, onChange, people }: { value: string; onChange: (v: string) => void; people: string[] }) {
+  return (
+    <span className="flex flex-wrap items-center gap-1">
+      {people.slice(0, 5).map((p) => (
+        <button key={p} type="button" aria-pressed={value.toLowerCase() === p.toLowerCase()} onClick={() => onChange(p)}
+          className={`rounded-md px-2 py-1 text-xs border ${value.toLowerCase() === p.toLowerCase() ? 'border-accent bg-accent-soft' : 'border-line text-muted'}`}>{p}</button>
+      ))}
+      <input className="field !w-28 !min-h-0 !py-1 !text-xs" placeholder="Someone else" aria-label="Who pays you back" value={people.some((p) => p.toLowerCase() === value.toLowerCase()) ? '' : value} onChange={(e) => onChange(e.target.value)} />
+    </span>
   );
 }
 
