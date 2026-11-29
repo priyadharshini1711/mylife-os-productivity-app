@@ -67,3 +67,4 @@ Open <http://127.0.0.1:5173> and connect with URL `http://127.0.0.1:8787` and ac
 ## Your data
 
 The spreadsheet is yours: open, edit, export or delete it whenever you like. It's never shared. Every request must carry your access key, and only a salted hash of that key is stored. Deletes are soft, and the logs are only ever added to.
+"# mylife-os-productivity-app" 
