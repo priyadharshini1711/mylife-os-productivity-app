@@ -1,0 +1,58 @@
+# On every push to main: run the backend tests and type check, build the app,
+# publish it to GitHub Pages, and attach the one-file Apps Script bundle to the run.
+# Pull requests run the same checks without publishing.
+name: Test and deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+      - name: Build the app
+        run: npm run build
+        env:
+          # Optional repository variable (Settings → Secrets and variables → Actions → Variables).
+          # It isn't secret: it only saves pasting the URL on each device.
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
+      - name: Bundle the Apps Script backend
+        run: npm run bundle:backend
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apps-script-backend
+          path: dist-backend
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
